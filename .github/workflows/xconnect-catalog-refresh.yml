@@ -1,0 +1,76 @@
+name: Refresh XConnect distribution catalog
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/xconnect-catalog-refresh.yml'
+      - 'tools/**'
+      - 'tests/test_refresh_xconnect_catalog.py'
+
+concurrency:
+  group: distribution-repo-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check catalog refresh
+        run: python3 -m unittest tests.test_refresh_xconnect_catalog
+      - name: Check shell syntax
+        run: bash -n tools/prepare_xconnect_catalog.sh tools/publish_xconnect_catalog.sh tools/setup_xconnect_storage_clients.sh
+  refresh:
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-22.04
+    environment: prod
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check both regional release matrices
+        id: catalog
+        run: bash tools/prepare_xconnect_catalog.sh
+      - name: Install storage clients
+        if: steps.catalog.outputs.changed == 'true'
+        run: bash tools/setup_xconnect_storage_clients.sh
+      - name: Load distribution storage credentials
+        if: steps.catalog.outputs.changed == 'true'
+        id: vault
+        uses: hashicorp/vault-action@v4
+        with:
+          url: https://vault.svc.plus
+          method: jwt
+          role: github-actions-distribution-prod
+          jwtGithubAudience: vault
+          secrets: |
+            kv/data/prod/platform/storage/cloudflare-r2-repo access_key_id | R2_ACCESS_KEY_ID ;
+            kv/data/prod/platform/storage/cloudflare-r2-repo secret_access_key | R2_SECRET_ACCESS_KEY ;
+            kv/data/prod/platform/storage/cloudflare-r2-repo bucket | R2_BUCKET ;
+            kv/data/prod/platform/storage/cloudflare-r2-repo endpoint | R2_ENDPOINT ;
+            kv/data/prod/platform/storage/aliyun-oss-repo access_key_id | OSS_ACCESS_KEY_ID ;
+            kv/data/prod/platform/storage/aliyun-oss-repo access_key_secret | OSS_ACCESS_KEY_SECRET ;
+            kv/data/prod/platform/storage/aliyun-oss-repo bucket | OSS_BUCKET ;
+            kv/data/prod/platform/storage/aliyun-oss-repo endpoint | OSS_ENDPOINT
+      - name: Refresh catalog after mirror agreement
+        if: steps.catalog.outputs.changed == 'true'
+        run: bash tools/publish_xconnect_catalog.sh
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.vault.outputs.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.vault.outputs.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ steps.vault.outputs.R2_BUCKET }}
+          R2_ENDPOINT: ${{ steps.vault.outputs.R2_ENDPOINT }}
+          OSS_ACCESS_KEY_ID: ${{ steps.vault.outputs.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ steps.vault.outputs.OSS_ACCESS_KEY_SECRET }}
+          OSS_BUCKET: ${{ steps.vault.outputs.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ steps.vault.outputs.OSS_ENDPOINT }}
+          OSSUTIL: ${{ runner.temp }}/ossutil-bin/ossutil-v1.7.19-linux-amd64/ossutil
