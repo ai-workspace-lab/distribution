@@ -15,6 +15,9 @@ def refresh(indexes, matrices):
         latest = (matrix.get("channels") or {}).get("latest")
         if not isinstance(latest, dict) or not all(latest.get(k) for k in ("tag", "version", "publishedAt")):
             raise ValueError("latest XConnect release is missing")
+        tag = latest["tag"]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", tag):
+            raise ValueError("invalid release tag")
         mirrors = latest.get("mirrors") or {}
         if not all((mirrors.get(region) or {}).get("synced") is True for region in ("global", "cn")):
             raise ValueError("both release mirrors must be synchronized")
@@ -24,7 +27,7 @@ def refresh(indexes, matrices):
             raise ValueError("latest release does not contain all supported platforms")
         for platform in required:
             for package in platforms[platform]["packages"]:
-                if not package.get("path", "").startswith("/releases/xconnect/") or not re.fullmatch(r"[0-9a-fA-F]{64}", package.get("sha256", "")):
+                if not package.get("path", "").startswith(f"/releases/xconnect/{tag}/") or not re.fullmatch(r"[0-9a-fA-F]{64}", package.get("sha256", "")):
                     raise ValueError("release package path or checksum is invalid")
         linux = {p.get("format", "").lower() for p in platforms["linux"]["packages"] if p.get("audience", "end_user") == "end_user"}
         if linux != {"deb", "rpm", "tar.gz"}:
