@@ -25,6 +25,16 @@ class CatalogRefreshTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.refresh([copy.deepcopy(self.index), copy.deepcopy(self.index)], [self.matrix, bad])
 
+    def test_rejects_unsynced_mirror_and_wrong_tag_path(self):
+        bad = copy.deepcopy(self.matrix)
+        bad["channels"]["latest"]["mirrors"]["cn"]["synced"] = False
+        with self.assertRaises(ValueError):
+            module.refresh([copy.deepcopy(self.index), copy.deepcopy(self.index)], [bad, bad])
+        bad = copy.deepcopy(self.matrix)
+        bad["channels"]["latest"]["platforms"][0]["packages"][0]["path"] = "/releases/xconnect/old/app"
+        with self.assertRaises(ValueError):
+            module.refresh([copy.deepcopy(self.index), copy.deepcopy(self.index)], [bad, bad])
+
     def test_rejects_incomplete_release_and_downgrade(self):
         bad = copy.deepcopy(self.matrix)
         bad["channels"]["latest"]["platforms"].pop()
