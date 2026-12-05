@@ -50,7 +50,7 @@ jobs:
         with:
           url: https://vault.svc.plus
           method: jwt
-          role: github-actions-distribution-prod
+          role: github-actions-distribution-catalog-prod
           jwtGithubAudience: vault
           secrets: |
             kv/data/prod/platform/storage/cloudflare-r2-repo access_key_id | R2_ACCESS_KEY_ID ;
