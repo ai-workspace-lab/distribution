@@ -28,7 +28,7 @@ jobs:
       - name: Check catalog refresh
         run: python3 -m unittest tests.test_refresh_xconnect_catalog
       - name: Check shell syntax
-        run: bash -n tools/publish_xconnect_catalog.sh tools/setup_xconnect_storage_clients.sh
+        run: bash -n tools/prepare_xconnect_catalog.sh tools/publish_xconnect_catalog.sh tools/setup_xconnect_storage_clients.sh
   refresh:
     if: github.event_name != 'pull_request'
     needs: verify
@@ -37,9 +37,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Check both regional release matrices
+        id: catalog
+        run: bash tools/prepare_xconnect_catalog.sh
       - name: Install storage clients
+        if: steps.catalog.outputs.changed == 'true'
         run: bash tools/setup_xconnect_storage_clients.sh
       - name: Load distribution storage credentials
+        if: steps.catalog.outputs.changed == 'true'
         id: vault
         uses: hashicorp/vault-action@v4
         with:
@@ -57,6 +62,7 @@ jobs:
             kv/data/prod/platform/storage/aliyun-oss-repo bucket | OSS_BUCKET ;
             kv/data/prod/platform/storage/aliyun-oss-repo endpoint | OSS_ENDPOINT
       - name: Refresh catalog after mirror agreement
+        if: steps.catalog.outputs.changed == 'true'
         run: bash tools/publish_xconnect_catalog.sh
         env:
           AWS_ACCESS_KEY_ID: ${{ steps.vault.outputs.R2_ACCESS_KEY_ID }}
