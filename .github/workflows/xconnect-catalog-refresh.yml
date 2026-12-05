@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/xconnect-catalog-refresh.yml'
+      - 'tools/**'
+      - 'tests/test_refresh_xconnect_catalog.py'
 
 concurrency:
   group: distribution-repo-publish
@@ -13,14 +18,25 @@ permissions:
   id-token: write
 
 jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check catalog refresh
+        run: python3 -m unittest tests.test_refresh_xconnect_catalog
+      - name: Check shell syntax
+        run: bash -n tools/publish_xconnect_catalog.sh tools/setup_xconnect_storage_clients.sh
   refresh:
+    if: github.event_name != 'pull_request'
+    needs: verify
     runs-on: ubuntu-22.04
     environment: prod
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Verify catalog refresh
-        run: python3 -m unittest tests.test_refresh_xconnect_catalog
       - name: Install storage clients
         run: bash tools/setup_xconnect_storage_clients.sh
       - name: Load distribution storage credentials
